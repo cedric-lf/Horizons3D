@@ -4,6 +4,10 @@ import { buildCard } from "./core/cards.js";
 import { createSensors } from "./core/sensors.js";
 import { buildLivingRoom } from "./scenes/room/index.js";
 import { buildDolomites } from "./scenes/dolomites/index.js";
+import { buildAlgarve } from "./scenes/algarve.js";
+import { buildArashiyama } from "./scenes/arashiyama.js";
+import { buildMerzouga } from "./scenes/merzouga.js";
+const BUILDERS = { dolomites: buildDolomites, algarve: buildAlgarve, arashiyama: buildArashiyama, merzouga: buildMerzouga };
 import { buildPhotoWorld } from "./scenes/photoWorld.js";
 import { ACTIVITIES, ROOM, DESTINATIONS } from "./config.js";
 import { icon } from "./ui/icons.js";
@@ -57,10 +61,9 @@ async function init() {
   for (let i = 0; i < DESTINATIONS.length; i++) {
     const d = DESTINATIONS[i];
     const wenv = { ...env, time: { value: 10 } };
-    const w = d.scene === "dolomites"
-      ? await buildDolomites(d, wenv, renderer, (k) => progress(.25 + k * .6))
-      : await buildPhotoWorld(d);
-    progress(d.scene ? .85 : Math.min(.97, .85 + i * .04)); await tick();
+    const span = .72 / DESTINATIONS.length, base = .25 + i * span;
+    const w = d.scene ? await BUILDERS[d.scene](d, wenv, renderer, (k) => progress(base + k * span)) : await buildPhotoWorld(d);
+    progress(base + span); await tick();
     const c = buildCard(i, d, w, ROOM); c.time = wenv.time; room.scene.add(c.g); cards.push(c);
   }
   progress(1);
@@ -167,6 +170,7 @@ $("#vrbtn").onclick = () => setVR(!VR.on); $("#vrx").onclick = () => setVR(false
 
 // ---------------------------------------------------------------- rendering
 const inside = () => act >= 0 && p >= .58;
+const EU = new THREE.Euler(), EV = new THREE.Euler();
 function placeWorldCam(c, vc) {
   const on = c.i === act, k = on ? lerp(.015, 1, smooth((p - .55) / .45)) : .015;
   V.copy(vc.position).sub(c.E).applyAxisAngle(Y, c.a + c.exit).multiplyScalar(k);
@@ -175,7 +179,11 @@ function placeWorldCam(c, vc) {
   c.cam.position.set(0, EYE, 0).add(V);
   // seen from the room, a window frames a wider, slightly raised view of its landscape; it becomes a true view as you step in
   const pre = on ? 1 - smooth((p - .08) / .5) : 1;
-  c.cam.quaternion.copy(Qy.setFromAxisAngle(Y, c.a + c.exit)).multiply(vc.quaternion).multiply(Qx.setFromAxisAngle(X, .1 * pre));
+  // from the room the landscape follows your gaze only slowly (a quarter of your head's turn), like a distant view;
+  // as you step through, it catches up and becomes your real view
+  EU.setFromQuaternion(vc.quaternion, "YXZ");
+  const kr = on ? lerp(.25, 1, smooth((p - .2) / .45)) : .25, rel = wrap(EU.y + c.a);
+  c.cam.quaternion.setFromEuler(EV.set(EU.x * kr + .1 * pre, c.exit + rel * kr, 0, "YXZ"));
   const fov = vc.fov * (1 + .45 * pre);
   if (c.cam.fov !== fov || c.cam.aspect !== vc.aspect) { c.cam.fov = fov; c.cam.aspect = vc.aspect; c.cam.updateProjectionMatrix(); }
   c.cam.updateMatrixWorld();

@@ -33,7 +33,7 @@ export function createAtmosphere(o) {
   const time = o.time;
 
   // ---------- aerial perspective: replaces three.js fog for every lit material in the scene
-  if (o.fog) installFog(SKY, o.fog);
+  const hazeId = o.fog ? installFog(SKY, o.fog) : 0;
 
   // ---------- the sky dome, with slowly drifting sunset clouds
   const skyMat = new THREE.ShaderMaterial({
@@ -72,6 +72,11 @@ export function createAtmosphere(o) {
             float st = smoothstep(.62, .86, fbm5(q)) * smoothstep(.02, .1, d.y) * (1. - smoothstep(.2, .6, d.y)) * .5;
             c = mix(c, mix(${v3(o.cloudAway)}, ${v3(o.cloudSun)}, side) * 1.1, st);
           }
+          ${o.stars ? `{ vec3 q = d * 340.; vec3 cell = floor(q); vec3 f = fract(q) - .5;
+            float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            float st = step(.985, h) * smoothstep(.12, 0., length(f)) * smoothstep(.08, .35, d.y);
+            st *= .6 + .4 * sin(uTime * (1.5 + h * 4.) + h * 60.);
+            c += vec3(1., .95, .85) * st * ${o.stars.toFixed(2)}; }` : ""}
           if (d.y < 0.) c = mix(c, ${v3(o.horizonAway)} * .8, smoothstep(0., .1, -d.y));
         #endif
         gl_FragColor = vec4(c, 1.);
@@ -95,7 +100,7 @@ export function createAtmosphere(o) {
   const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: .9 }));
   glare.position.copy(sunDir).multiplyScalar(14000); glare.scale.setScalar(14000 * (o.glare ?? .32)); glare.renderOrder = -5;
 
-  return { sky, skyMat, glare, sunDir, sunColor, SKY, cfg };
+  return { sky, skyMat, glare, sunDir, sunColor, SKY, cfg, hazeId };
 }
 
 /** a short-lived scene to render the image-based light (sky + ground glow) */
@@ -109,10 +114,14 @@ export function envFromSky(renderer, o) {
   return rt.texture;
 }
 
-let installed = null;
+// Several outdoor scenes each have their own haze. All of them are compiled into the fog chunk;
+// every material of a scene picks its own with the HAZE_SCENE define (see tagHaze).
+const hazes = [];
 function installFog(SKY, f) {
   const key = SKY + JSON.stringify(f);
-  if (installed === key) return; installed = key;
+  let id = hazes.findIndex((h) => h.key === key);
+  if (id >= 0) return id + 1;
+  hazes.push({ key, SKY, f }); id = hazes.length;
   const C = THREE.ShaderChunk;
   C.fog_pars_vertex = /* glsl */`
     #ifdef USE_FOG
@@ -126,22 +135,34 @@ function installFog(SKY, f) {
       #endif
       vFogWorld = (modelMatrix * fogW).xyz;
     #endif`;
-  C.fog_pars_fragment = /* glsl */`
-    #ifdef USE_FOG
-      varying vec3 vFogWorld;
-      ${SKY}
+  const branch = (h) => /* glsl */`
+      ${h.SKY}
       vec3 applyHaze(vec3 col, vec3 P){
         vec3 v = P - cameraPosition; float dist = length(v); vec3 rd = v / max(dist, 1e-4);
-        float a = ${f.density.toExponential(4)}, b = ${f.falloff.toExponential(4)};
+        float a = ${h.f.density.toExponential(4)}, b = ${h.f.falloff.toExponential(4)};
         float k = abs(rd.y * b) < 1e-5 ? dist : (1. - exp(-dist * rd.y * b)) / (rd.y * b);
-        float amount = 1. - exp(-a * exp(-(cameraPosition.y - ${f.base.toFixed(1)}) * b) * k);
-        amount = clamp(amount * ${f.max.toFixed(3)}, 0., 1.);
+        float amount = 1. - exp(-a * exp(-(cameraPosition.y - ${h.f.base.toFixed(1)}) * b) * k);
+        amount = clamp(amount * ${h.f.max.toFixed(3)}, 0., 1.);
         vec3 hz = skyColor(normalize(vec3(rd.x, .03 + .15 * max(rd.y, 0.), rd.z)));
         return mix(col, hz, amount);
-      }
+      }`;
+  C.fog_pars_fragment = `
+    #ifdef USE_FOG
+      varying vec3 vFogWorld;
+      #ifndef HAZE_SCENE
+        #define HAZE_SCENE 1
+      #endif
+      ${hazes.map((h, k) => `${k ? "#elif" : "#if"} HAZE_SCENE == ${k + 1}\n${branch(h)}`).join("\n")}
+      #endif
     #endif`;
   C.fog_fragment = /* glsl */`
     #ifdef USE_FOG
       gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, vFogWorld);
     #endif`;
+  return id;
+}
+
+/** give every material of a scene its haze */
+export function tagHaze(scene, id) {
+  scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach((m) => { if (m.isShaderMaterial) return; m.defines = { ...(m.defines || {}), HAZE_SCENE: id }; m.needsUpdate = true; }); });
 }

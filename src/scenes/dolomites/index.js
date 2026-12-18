@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createAtmosphere, envFromSky } from "../atmosphere.js";
+import { createAtmosphere, envFromSky, tagHaze } from "../atmosphere.js";
 import { buildWorldUI, stencilSetter } from "../../core/worldUI.js";
 import { particles, scatter } from "../../effects/particles.js";
 import { dataTex } from "../../core/textures.js";
@@ -87,6 +87,7 @@ export async function buildDolomites(dest, env, renderer, progress = () => {}) {
   const liveOnly = [meadow.object, fl.object, motes, flare.object];
   const setStencil = stencilSetter(scene);
   let lod = null;
+  tagHaze(scene, atm.hazeId);
   progress(1);
   return {
     scene, ...ui, avg: [1, .62, .38], sun,

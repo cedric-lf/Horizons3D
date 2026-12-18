@@ -3,8 +3,13 @@
 Glass windows float in a living room built in 3D, lit by a low sunset sun. Each window opens onto a destination: choose your activities, look at a window, step forward to walk into it, step back to leave.
 
 - **Living room** — modelled in code: oak floor, bay window, sofa, fireplace, shelves. The sun streams through the window with real shadows, light shafts and floating dust.
-- **Dolomites** — generated entirely in code, with no images: alpine meadow with grass and flowers, dirt trail, emerald lake with true reflections, spruce forests, refuge, the Tre Cime, drifting clouds, birds, chimney smoke.
-- **Algarve, Arashiyama, Merzouga** — shown as their 360° photos for now, until they get their own 3D scenes.
+Every destination is generated entirely in code, with no images:
+- **Dolomites** — alpine meadow with grass and flowers, dirt trail, emerald lake with true reflections, spruce forests, refuge, the Tre Cime, drifting clouds, birds, chimney smoke.
+- **Algarve** — clifftop of red earth and scrub, golden sandstone cliffs, a cove with sea stacks, the Atlantic with sun glitter and surf, a white town along the headland, gulls.
+- **Arashiyama** — moss garden under red maples, falling leaves, a steaming onsen among rocks, a ryokan with glowing shoji, stone lanterns, a bamboo grove, autumn hills in the mist.
+- **Merzouga** — great dunes at dusk with wind ripples, a Berber camp with a campfire and lanterns, a camel caravan walking over a crest, the first stars.
+
+From the living room, each window shows its landscape still, and turning your head moves it only gently; it comes alive when you step in.
 
 ## Publish on GitHub Pages
 
@@ -25,9 +30,11 @@ src/core/             cards (windows), sensors, noise, procedural textures, mate
 src/scenes/room/      the living room (geometry, furniture, light, painted textures)
 src/scenes/dolomites/ the Dolomites (layout & height field, terrain, lake, vegetation, props)
 src/scenes/atmosphere.js  sky, clouds, sun and aerial haze shared by outdoor scenes
-src/scenes/photoWorld.js  360° photo fallback for the other destinations
+src/scenes/algarve.js, arashiyama.js, merzouga.js   the other destinations
+src/scenes/common.js  shared pieces: ground meshes, terrain shade, fire, birds
+src/scenes/photoWorld.js  optional 360° photo fallback (`photo` in config)
+src/effects/          particles, sun rays and lens ghosts
 src/audio/sound.js    procedural soundscapes
-assets/photos/        the three 360° photos
 ```
 
 ## Tuning
