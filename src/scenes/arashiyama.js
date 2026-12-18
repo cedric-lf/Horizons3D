@@ -49,6 +49,43 @@ function rawH(x, z) {
 }
 const H0 = rawH(0, 0), H = (x, z) => rawH(x, z) - H0, WL = WATER - H0 + .15;
 
+/** four trees painted side by side: red maple, orange maple, golden ginkgo-like, dark cedar (alpha) */
+function forestAtlas() {
+  return canvas(1024, 512, (g, W, Hh) => {
+    const R = rng(91); g.clearRect(0, 0, W, Hh);
+    const pals = [["#8e1a0e", "#b8280f", "#d8441a", "#6a140c"], ["#a8400f", "#d0651a", "#e88a2a", "#7a2c0c"], ["#9a7212", "#c8a22a", "#e2c24a", "#6e5210"], ["#13241a", "#1e3524", "#2a4630", "#0c1810"]];
+    const lobes = [0, 1, 2].map(() => { const out = [[0, Hh * .4, 70]]; for (let k = 0; k < 7; k++) { const a = -Math.PI * (.1 + .8 * R()), d = 40 + R() * 55; out.push([Math.cos(a) * d * 1.1, Hh * .42 + Math.sin(a) * d * 1.3 + 40, 34 + R() * 26]); } return out; });
+    for (let c = 0; c < 4; c++) {
+      const x0 = c * 256, cx = x0 + 128, pal = pals[c], cedar = c === 3;
+      g.fillStyle = "#2a1c14"; g.fillRect(cx - 5, Hh * .72, 10, Hh * .28);
+      for (let i = 0; i < 2600; i++) {
+        let x, y;
+        if (cedar) { const t = Math.pow(R(), .85), half = 108 * t; y = Hh * .03 + t * Hh * .8; x = cx + (R() * 2 - 1) * half * (.85 + .15 * Math.sin(t * 50)); }
+        else { const L = lobes[c][(R() * lobes[c].length) | 0], a = R() * Math.PI * 2, r = Math.sqrt(R()); x = cx + L[0] + Math.cos(a) * r * L[2]; y = L[1] + Math.sin(a) * r * L[2] * .8; }
+        const lowShade = (y - Hh * .2) / Hh, k = R();
+        g.fillStyle = pal[k < .15 ? 3 : k < .55 ? 0 : k < .85 ? 1 : 2];
+        g.globalAlpha = .85; g.beginPath(); g.ellipse(x, y, cedar ? 4 + R() * 5 : 3 + R() * 6, cedar ? 2 + R() * 2 : 3 + R() * 5, R() * 3, 0, 7); g.fill();
+        if (lowShade > .35 && R() < .5) { g.fillStyle = "rgba(10,5,3,.35)"; g.beginPath(); g.ellipse(x, y, 4, 3, 0, 0, 7); g.fill(); }
+      }
+      g.globalAlpha = 1;
+    }
+  });
+}
+/** fallen maple leaves scattered on a transparent tile */
+function fallenLeaves() {
+  return canvas(512, 512, (g, w, h) => {
+    const R = rng(55), pal = ["#a81d0d", "#c9341a", "#d8561c", "#e08a2a", "#8a1a10", "#c8a040", "#6e2a14"];
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 150; i++) {
+      const x = R() * w, y = R() * h, s = 7 + R() * 9, a = R() * Math.PI * 2;
+      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
+        g.save(); g.translate(x + dx, y + dy); g.rotate(a); g.fillStyle = pal[(R() * pal.length) | 0]; g.globalAlpha = .75 + R() * .25; g.beginPath();
+        for (let k = 0; k <= 14; k++) { const t = k / 14 * Math.PI * 2 - Math.PI / 2, lobe = k % 2 ? .45 : 1, rr = s * lobe * (t > Math.PI * .35 && t < Math.PI * .65 ? .4 : 1); g.lineTo(Math.cos(t) * rr, Math.sin(t) * rr); }
+        g.closePath(); g.fill(); g.restore();
+      }
+    }
+  }, { repeat: true });
+}
 function tileTex() {
   return canvas(256, 256, (g, w, h) => {
     g.fillStyle = "#4a5058"; g.fillRect(0, 0, w, h);
@@ -282,25 +319,31 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   const pathTex = dataTex(pd, PN, PN, { repeat: false });
   const vis = sunShade(H, SUN, 96, 4800);
   const ground = groundMaterial(vis, {
-    key: "arashi2", uniforms: { tPath: { value: pathTex }, uPB: { value: new THREE.Vector3(-PH, -PH, PH * 2) } }, pars: "uniform sampler2D tPath; uniform vec3 uPB;",
+    key: "arashi3", uniforms: { tPath: { value: pathTex }, uPB: { value: new THREE.Vector3(-PH, -PH, PH * 2) }, tLeaf: { value: fallenLeaves() } }, pars: "uniform sampler2D tPath, tLeaf; uniform vec3 uPB;",
     albedo: /* glsl */`
       vec4 mac = texture2D(tMac, P.xz / 300.), mac2 = texture2D(tMac, P.xz / 17.), mac3 = texture2D(tMac, P.xz / 3.), det = texture2D(tDet, P.xz / 1.1);
       vec2 pu = (P.xz - uPB.xy) / uPB.z; vec4 pm = (pu.x > 0. && pu.x < 1. && pu.y > 0. && pu.y < 1.) ? texture2D(tPath, pu) : vec4(0.);
-      vec3 moss = mix(vec3(.06, .13, .035), vec3(.2, .28, .07), mac2.r * .7 + mac3.g * .5 - .1) * (.6 + .6 * det.r);
+      vec3 moss = mix(vec3(.05, .1, .03), vec3(.15, .21, .06), mac2.r * .7 + mac3.g * .5 - .1) * (.55 + .6 * det.r);
+      moss = mix(moss, vec3(.2, .15, .08) * (.7 + .5 * det.a), smoothstep(.55, .75, mac2.a) * .7);   // bare earth between the moss
       // large flagstones, worn and damp
       vec4 fl = texture2D(tDet, P.xz / 17. + vec2(.37, .11));
       vec3 flag = mix(vec3(.36, .33, .3), vec3(.52, .49, .45), fl.b) * (.8 + .3 * mac3.a);
       flag *= mix(.4, 1., smoothstep(.1, .22, fl.g));                       // dark joints between the stones
       // maple leaves scattered everywhere
-      vec4 lf = texture2D(tDet, P.xz / .37 + mac.rg * 3.);
-      float under = smoothstep(.45, .75, mac2.b);
-      float leaves = step(.78 - under * .18, lf.a) * (.6 + .4 * under);
-      vec3 leafC = mix(vec3(.55, .09, .03), vec3(.72, .34, .06), lf.r);
+      vec4 l1 = texture2D(tLeaf, P.xz / 2.3), l2 = texture2D(tLeaf, mat2(.8, -.6, .6, .8) * P.xz / 3.1 + .37);
+      float under = smoothstep(.35, .75, mac2.b) * .6 + .4;
+      float leaves = clamp(l1.a * under + l2.a * (under - .3), 0., 1.) * (1. - smoothstep(25., 60., dist));
+      vec3 leafC = l1.a > l2.a ? l1.rgb : l2.rgb;
       vec3 pebbles = mix(vec3(.35, .34, .32), vec3(.55, .53, .5), det.g);
       vec4 cr = texture2D(tMac, P.xz / 38.), cr2 = texture2D(tMac, P.xz / 9.);
       float k = cr.r * .6 + cr2.g * .4;
-      vec3 hills = k < .44 ? vec3(.05, .1, .05) : k < .53 ? vec3(.55, .1, .04) : k < .6 ? vec3(.7, .3, .07) : vec3(.66, .5, .14);
-      hills *= .55 + .7 * cr2.b;
+      // from afar the slopes are a canopy: rounded crowns of red, orange and gold, with dark cedars between
+      vec4 cw = texture2D(tDet, P.xz / 150.), cc = texture2D(tMac, P.xz / 70.);
+      float crown = smoothstep(.15, .65, cw.g);
+      vec3 cA = mix(vec3(.5, .08, .03), vec3(.68, .26, .05), smoothstep(.35, .6, cc.r));
+      cA = mix(cA, vec3(.62, .46, .12), smoothstep(.62, .75, cc.g));
+      cA = mix(cA, vec3(.05, .09, .05), smoothstep(.5, .66, cc.b + (k - .5) * .4));
+      vec3 hills = cA * (.3 + .85 * crown) * (.8 + .4 * cr2.b);
       float far = smoothstep(40., 140., dist);
       vec3 col = mix(moss, flag, pm.r);
       col = mix(col, pebbles, pm.b);
@@ -308,7 +351,7 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
       col = mix(col, vec3(.25, .24, .22), pm.g);
       col = mix(col, hills, far);
       diffuseColor.rgb = col;
-      gHgt = mix(det.r, fl.g * 1.5, pm.r) * (1. - far) + cr2.b * far * 3.;
+      gHgt = mix(det.r, fl.g * 1.5, pm.r) * (1. - far) + leaves * .4 + crown * far * 4.;
       gBump = mix(.015 * (1. - smoothstep(8., 40., dist)), 1.2, far * (1. - smoothstep(400., 1500., dist)));
       gRough = mix(.95, .55, pm.r);`,
   });
@@ -347,7 +390,7 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   ry.position.set(rx, rY - .1, rz); ry.rotation.y = Math.atan2(-rx, -rz) + Math.PI + .65; scene.add(ry);
   // the pagoda stands on the crest you see from the terrace, above the mist
   const [gx, gz] = PAGODA;
-  const pg = pagoda(); pg.position.set(gx, H(gx, gz) - 1.5, gz); pg.rotation.y = .4; pg.scale.setScalar(1.15); scene.add(pg);
+  const pg = pagoda(); pg.position.set(gx, H(gx, gz) - 1.5, gz); pg.rotation.y = .4; pg.scale.setScalar(1.6); scene.add(pg);
   progress(.45); await tick();
 
   // ---- maples, and the forest on the slopes
@@ -359,29 +402,43 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x3a2d24, roughness: .9 });
   const maples = [[-112, 10, 1.25], [-178, 9, 1.1], [-62, 21, 1.25], [-30, 31, 1.1], [32, 19, 1.3], [50, 26, 1.2], [64, 15, 1.05], [5, 34, 1.15], [-88, 15, .9]];
   maples.forEach(([th, r, s]) => { const [x, z] = polar(th, r), t = maple(R, leafMat, barkMat, s); t.position.set(x, H(x, z) - .05, z); t.rotation.y = R() * TAU; scene.add(t); });
-  const crownG = mergeGeometries([[0, 1, 0, 1], [.6, .8, .3, .7], [-.5, .9, -.4, .75], [.1, 1.5, -.3, .6], [-.2, .7, .6, .65]].map(([x, y, z, r], k) => {
-    const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const f = 1 + .22 * n2(p.getX(i) * 3 + k * 7, p.getY(i) * 3 + p.getZ(i) * 2); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * .8, p.getZ(i) * f); }
-    g.translate(x, y, z); g.deleteAttribute("uv"); return g;
-  }));
-  crownG.computeVertexNormals();
-  const crownM = patch(new THREE.MeshStandardMaterial({ roughness: .9 }), { key: "crowns", vis, uniforms: { tDet: { value: groundDetail() } }, fragmentPars: "uniform sampler2D tDet;",
-    albedo: "vec4 t = texture2D(tDet, vW.xy * .35 + vW.zy * .2); diffuseColor.rgb *= .55 + .7 * t.r * t.a + .2 * t.g;" });
-  const cedarG = new THREE.ConeGeometry(.16, 1, 7, 1).translate(0, .5, 0);
-  const cedarM = patch(new THREE.MeshStandardMaterial({ color: 0x1a2a18, roughness: .95 }), { key: "cedar", vis });
-  const crownList = [], cedars = [];
-  for (let i = 0; i < 9000 && crownList.length < 450 * env.quality; i++) {
-    const a = R() * 360, r = 140 + Math.pow(R(), .7) * 600, [x, z] = polar(a, r);
-    if (a > 60 && a < 165 && r < 70) continue; if (segDist(x, z, RIVER) < riverW(x, z) * .7) continue;
-    const y = H(x, z); if (R() < .3) cedars.push([x, y, z, 16 + R() * 10]); else crownList.push([x, y, z, 5 + R() * 5]);
+  const atlas = forestAtlas();
+  const forestM = patch(new THREE.MeshStandardMaterial({ map: atlas, alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .85 }), {
+    key: "forestcards", vis, noFlip: true, vertexPars: "attribute float aCell;",
+    vertex: "vMapUv.x = vMapUv.x * .25 + aCell * .25;",
+    light: "{ vec3 Vd = normalize(vW - cameraPosition); float bl = pow(max(dot(Vd, normalize(vec3(.88, .37, .35))), 0.), 4.); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .75, .45) * bl * 1.2; }",
+  });
+  const cardG = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(.5, 1, 2, 2).translate(0, .5, 0).rotateY(i * Math.PI / 3)));
+  { const p = cardG.attributes.position, n = cardG.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), hh = Math.hypot(x, z); const v = new THREE.Vector3(hh ? x / hh * Math.min(1, hh * 5) : 0, .6 + (y - .5) * .4, hh ? z / hh * Math.min(1, hh * 5) : 0).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+  const trees = [];
+  for (let i = 0; i < 40000 && trees.length < 4200 * env.quality; i++) {
+    const a = R() * 360, r = 85 + Math.pow(R(), .85) * 560, [x, z] = polar(a, r);
+    if (a > 60 && a < 170 && r < 95) continue;
+    if (a > -40 && a < 25 && r < 230 && R() < .75) continue;               // keep the view to the pagoda
+    if (segDist(x, z, RIVER) < riverW(x, z) * .75) continue;
+    const y = H(x, z), slopeK = .5 + .5 * n2(x / 140, z / 140);
+    if (R() > .55 + .45 * slopeK) continue;
+    const cedarK = .08 + .22 * sm(-.2, .5, n1(x / 260, z / 260)) * sm(150, 350, r), cell = R() < cedarK ? 3 : (R() < .45 ? 0 : R() < .65 ? 1 : 2);
+    trees.push([x, y, z, (cell === 3 ? 16 + R() * 12 : 9 + R() * 7) * (1 + r / 450), cell]);
   }
-  const crowns = new THREE.InstancedMesh(crownG, crownM, crownList.length), dummy = new THREE.Object3D(), col = new THREE.Color();
-  const palette = [[.5, .09, .04], [.62, .22, .06], [.62, .42, .12], [.09, .16, .07], [.12, .2, .08], [.55, .14, .05], [.6, .3, .08]];
-  crownList.forEach(([x, y, z, s], i) => { dummy.position.set(x, y + s * .3, z); dummy.scale.set(s, s * 1.1, s); dummy.rotation.set(0, R() * TAU, 0); dummy.updateMatrix(); crowns.setMatrixAt(i, dummy.matrix); crowns.setColorAt(i, col.setRGB(...palette[(R() * palette.length) | 0])); });
-  crowns.castShadow = true; crowns.computeBoundingSphere(); scene.add(crowns);
-  const cedar = new THREE.InstancedMesh(cedarG, cedarM, cedars.length);
-  cedars.forEach(([x, y, z, s], i) => { dummy.position.set(x, y - .5, z); dummy.scale.set(s, s, s); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); cedar.setMatrixAt(i, dummy.matrix); });
-  cedar.computeBoundingSphere(); scene.add(cedar);
+  const cells = new Float32Array(trees.length);
+  const forest = new THREE.InstancedMesh(cardG, forestM, trees.length), dummy = new THREE.Object3D(), col = new THREE.Color();
+  trees.forEach(([x, y, z, s, cell], i) => { dummy.position.set(x, y - s * .18, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.set(s * (cell === 3 ? .55 : 1.1), s, s * (cell === 3 ? .55 : 1.1)); dummy.updateMatrix(); forest.setMatrixAt(i, dummy.matrix); forest.setColorAt(i, col.setScalar(.8 + R() * .35)); cells[i] = cell; });
+  cardG.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 1));
+  forest.computeBoundingSphere(); scene.add(forest);
+  // trimmed azalea bushes and young maples around the terrace, as in a Japanese garden
+  const bushG = new THREE.IcosahedronGeometry(1, 3), bpos = bushG.attributes.position;
+  for (let i = 0; i < bpos.count; i++) { const k = 1 + .1 * n3(bpos.getX(i) * 2.5 + bpos.getZ(i), bpos.getY(i) * 2.5) + .04 * n1(bpos.getX(i) * 9, bpos.getZ(i) * 9); bpos.setXYZ(i, bpos.getX(i) * k, Math.max(-.25, bpos.getY(i) * k * .7), bpos.getZ(i) * k); }
+  bushG.computeVertexNormals();
+  const bushM = patch(new THREE.MeshStandardMaterial({ roughness: .95 }), { key: "azalea", vis, uniforms: { tDet: { value: groundDetail() } }, fragmentPars: "uniform sampler2D tDet;",
+    albedo: "vec4 t = texture2D(tDet, vW.xz * 1.6 + vW.y); diffuseColor.rgb *= .45 + .9 * t.r * (.6 + .5 * t.a);",
+    bump: "{ vec4 t = texture2D(tDet, vW.xz * 1.6 + vW.y); normal = normalize(normal + vec3(t.r - .5, t.g - .5, 0.) * .8); }" });
+  const bushes = [];
+  for (let i = 0; i < 600 && bushes.length < 46; i++) { const a = R() * 360, r = 7 + R() * 22, [x, z] = polar(a, r); if (segDist(x, z, PATH) < 2.4 || poolE(x, z) < 1.4 || segDist(x, z, RIVER) < riverW(x, z) * .65 || Math.hypot(x - RYOKAN[0], z - RYOKAN[1]) < 10) continue; bushes.push([x, H(x, z), z, .5 + R() * .7]); }
+  const bush = new THREE.InstancedMesh(bushG, bushM, bushes.length);
+  const bushPal = [[.06, .12, .04], [.05, .1, .035], [.08, .14, .045], [.38, .08, .04], [.07, .13, .04]];
+  bushes.forEach(([x, y, z, s], i) => { dummy.position.set(x, y + s * .15, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.set(s * (1.2 + R() * .5), s, s * (1.2 + R() * .5)); dummy.updateMatrix(); bush.setMatrixAt(i, dummy.matrix); bush.setColorAt(i, col.setRGB(...bushPal[(R() * bushPal.length) | 0])); });
+  bush.castShadow = bush.receiveShadow = true; bush.computeBoundingSphere(); scene.add(bush);
   progress(.6); await tick();
 
   // ---- bamboo grove along the path to the right, with its fences
@@ -411,10 +468,10 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   // ---- onsen among mossy boulders, stone lanterns
   const [px, pz] = POOL.c, wy = H(px + POOL.a * 1.2, pz) - .18;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48).scale(POOL.a * 1.08, POOL.b * 1.08, 1).rotateX(-Math.PI / 2), waterMat); pool.position.set(px, wy, pz); scene.add(pool);
-  const rockM = patch(new THREE.MeshStandardMaterial({ roughness: .85, color: 0x77726a }), { key: "arock", vis, uniforms: { tDet: { value: groundDetail() } }, fragmentPars: "uniform sampler2D tDet;",
-    albedo: "vec3 N = normalize(vWN); vec4 t = texture2D(tDet, vW.xz * .7 + vW.y * .3); diffuseColor.rgb = mix(vec3(.36, .35, .32), vec3(.5, .48, .44), t.b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.14, .24, .06) * (.7 + .5 * t.r), smoothstep(.25, .7, N.y + (t.a - .5) * .4));" });
-  const rockG = new THREE.IcosahedronGeometry(1, 3), rp = rockG.attributes.position;
-  for (let i = 0; i < rp.count; i++) { const k = 1 + .22 * n3(rp.getX(i) * 1.5 + rp.getZ(i), rp.getY(i) * 1.5) + .05 * n1(rp.getX(i) * 6, rp.getZ(i) * 6); rp.setXYZ(i, rp.getX(i) * k, Math.max(-.3, rp.getY(i) * k * .62), rp.getZ(i) * k); }
+  const rockM = patch(new THREE.MeshStandardMaterial({ roughness: .95, color: 0x77726a }), { key: "arock", vis, uniforms: { tDet: { value: groundDetail() } }, fragmentPars: "uniform sampler2D tDet;",
+    albedo: "vec3 N = normalize(vWN); vec4 t = texture2D(tDet, vW.xz * .7 + vW.y * .3); diffuseColor.rgb = mix(vec3(.36, .35, .32), vec3(.5, .48, .44), t.b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .16, .05) * (.6 + .6 * t.r), smoothstep(.35, .8, N.y + (t.a - .5) * .5));" });
+  const rockG = new THREE.IcosahedronGeometry(1, 4), rp = rockG.attributes.position;
+  for (let i = 0; i < rp.count; i++) { const k = 1 + .13 * n3(rp.getX(i) * 1.1 + rp.getZ(i) * .7, rp.getY(i) * 1.1) + .025 * n1(rp.getX(i) * 5, rp.getZ(i) * 5 + rp.getY(i) * 3); rp.setXYZ(i, rp.getX(i) * k, Math.max(-.3, rp.getY(i) * k * .7), rp.getZ(i) * k); }
   rockG.computeVertexNormals();
   const rockList = [];
   for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; rockList.push([px + Math.cos(a) * POOL.a * 1.15, pz + Math.sin(a) * POOL.b * 1.15, .35 + R() * .4]); }
