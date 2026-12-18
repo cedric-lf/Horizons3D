@@ -8,6 +8,7 @@ import { buildMasks, terrainGeometry, terrainMaterial } from "./terrain.js";
 import { lake } from "./water.js";
 import { forests, grass, flowers } from "./vegetation.js";
 import { rocks, refuge, signpost, birds } from "./props.js";
+import { sunFlare } from "../../effects/flare.js";
 
 const TAU = Math.PI * 2;
 export const ATMOSPHERE = {
@@ -76,9 +77,14 @@ export async function buildDolomites(dest, env, renderer, progress = () => {}) {
     refuge: () => hut.top.clone(),
     sign: () => { const [x, z] = polar(86, 17.2); return new THREE.Vector3(x, H(x, z) + 2.2, z); },
   };
+  const flare = sunFlare(atm.sunDir, (P, L) => {
+    for (let t = 4; t < 9000; t *= 1.25) { const x = P.x + L.x * t, z = P.z + L.z * t; if (H(x, z, false) > P.y + L.y * t) return 0; }
+    return 1;
+  });
+  scene.add(flare.object);
   const ui = buildWorldUI(scene, dest, { anchor: (o) => refs[o.ref](), path: (o) => refs[o.ref]() });
 
-  const liveOnly = [meadow.object, fl.object, motes];
+  const liveOnly = [meadow.object, fl.object, motes, flare.object];
   const setStencil = stencilSetter(scene);
   let lod = null;
   progress(1);
@@ -88,7 +94,7 @@ export async function buildDolomites(dest, env, renderer, progress = () => {}) {
       if (lod === on) return; lod = on;
       full.visible = on; lite.visible = !on; liveOnly.forEach((o) => (o.visible = on)); water.setLive(on);
     },
-    update(t) { flock.update(t); },
+    update(t, cam) { flock.update(t); if (lod) flare.update(cam); },
     setStencil,
     stats: { trees: trees.count, blades: meadow.count },
   };

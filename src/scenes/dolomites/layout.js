@@ -14,8 +14,8 @@ export const angDiff = (a, b) => { let d = (a - b) % 360; if (d > 180) d -= 360;
 export const SUN = { az: -112, el: 8 };
 let WATER_Y = 0;
 const LAKE_TH = -122;
-export const LAKE = { c: polar(LAKE_TH, 31), a: 20, b: 9.5, tx: Math.cos(LAKE_TH * D), tz: Math.sin(LAKE_TH * D), rx: Math.sin(LAKE_TH * D), rz: -Math.cos(LAKE_TH * D) };
-export const KNOLL = polar(11, 340);
+export const LAKE = { c: polar(LAKE_TH, 50), a: 40, b: 19, tx: Math.cos(LAKE_TH * D), tz: Math.sin(LAKE_TH * D), rx: Math.sin(LAKE_TH * D), rz: -Math.cos(LAKE_TH * D) };
+export const KNOLL = polar(14, 185);
 const RHILL = polar(112, 150), RHILL2 = polar(62, 105);
 
 // paths (polar points), smoothed later
@@ -105,7 +105,7 @@ function rawH(x, z, masks = true, towers = true) {
     }
   }
   // the lake bed and its banks
-  if (r < 90) {
+  if (r < 130) {
     const e = lakeE(x, z);
     if (e < 1.8) {
       const target = e < 1 ? WATER_Y - .12 - 2.4 * Math.pow(Math.max(0, 1 - e * e), .55) : WATER_Y - .12 + .8 * (e - 1);

@@ -24,10 +24,10 @@ export function buildWorldUI(scene, dest, { anchor, path, groundY = 0 }) {
       const tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex("Start", o.col), transparent: true, depthTest: false, opacity: 0, fog: false, toneMapped: false }));
       tg.position.copy(onSphere(a, Math.min(dist, 4.5))).y += .3; tg.renderOrder = 101; poi.add(tg); panels.push({ s: tg, tag: true });
     }
+    // the panel floats above the place; for a route, above the middle of the route
+    const at = pts ? new THREE.CatmullRomCurve3(pts).getPointAt(.5) : a;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: poiPanel(o), transparent: true, depthTest: false, opacity: 0, fog: false, toneMapped: false }));
-    const ppos = onSphere(a, 6.5); ppos.y = Math.max(ppos.y, eye.y - .2) + (o.up || 1.35); sp.position.copy(ppos); sp.renderOrder = 102; poi.add(sp); panels.push({ s: sp });
-    const lm = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0, depthTest: false, fog: false, toneMapped: false }); poiMats.push(lm);
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([ppos.clone().setY(ppos.y - .45), onSphere(a, 6.4)]), lm); line.renderOrder = 100; poi.add(line);
+    const ppos = onSphere(at, 6.5); ppos.y = Math.max(ppos.y, eye.y - .2) + (o.up || 1.35); sp.position.copy(ppos); sp.renderOrder = 102; poi.add(sp); panels.push({ s: sp });
   });
 
   const exit = new THREE.Group(); scene.add(exit);

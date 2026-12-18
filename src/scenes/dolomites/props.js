@@ -41,7 +41,7 @@ export function rocks(env, masks, vis) {
   const boulders = [[], [], []], stones = [];
   const place = (x, z, s, list) => { if (lakeE(x, z) < 1.15) return; list.push([x, H(x, z) - s * .28, z, s]); };
   for (let i = 0; i < 22; i++) { const [x, z] = polar(95 + R() * 35, 16 + R() * 34); place(x, z, .35 + R() * 1.3, boulders[i % 3]); }
-  for (let i = 0; i < 14; i++) { const [x, z] = polar(-170 + R() * 90, 22 + R() * 30); if (lakeE(x, z) > 1.3 && lakeE(x, z) < 1.8) place(x, z, .25 + R() * .7, boulders[i % 3]); }
+  for (let i = 0; i < 30; i++) { const [x, z] = polar(-175 + R() * 105, 20 + R() * 60); if (lakeE(x, z) > 1.15 && lakeE(x, z) < 1.6) place(x, z, .25 + R() * .7, boulders[i % 3]); }
   for (let i = 0; i < 26; i++) { const a = R() * 360, [x, z] = polar(a, 6 + R() * 70); if (masks.trail(x, z) < .1 && masks.road(x, z) < .1) place(x, z, .2 + R() * .9, boulders[i % 3]); }
   // big ones on the right slope, as in the photo
   [[104, 34, 1.9], [110, 41, 1.4], [99, 29, 1.1], [-25, 58, 1.6], [24, 44, 1.2]].forEach(([th, r, s], i) => { const [x, z] = polar(th, r); place(x, z, s, boulders[i % 3]); });
@@ -72,7 +72,7 @@ export function refuge(vis) {
   const roof = patch(new THREE.MeshStandardMaterial({ map: woodPlanks({ base: [58, 48, 44], planks: 16, vary: 18, seed: 4, gap: "rgba(15,12,10,.9)" }), roughness: .8 }), { key: "hutroof", vis });
   roof.map.repeat.set(2, 2);
   const glow = new THREE.MeshStandardMaterial({ color: 0x1a120a, emissive: 0xffa040, emissiveIntensity: 1.6, roughness: .4 });
-  const W = 13, Dp = 8, h1 = 3, h2 = 2.6, pitch = .5;
+  const W = 15, Dp = 9, h1 = 3.4, h2 = 3, pitch = .5;
   const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); return b; };
   box(W, h1, Dp, stone, 0, h1 / 2, 0);
   box(W - .2, h2, Dp - .2, wood, 0, h1 + h2 / 2, 0);

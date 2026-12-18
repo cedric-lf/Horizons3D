@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createAtmosphere } from "../atmosphere.js";
 import { particles } from "../../effects/particles.js";
+import { sunFlare } from "../../effects/flare.js";
 import { rng, makeNoise } from "../../core/noise.js";
 import { spruceSilhouette } from "../../core/textures.js";
 import { oakFloor, plaster, boucle, juteRug, walnut, abstractArt, leafTex } from "./textures.js";
@@ -102,8 +103,24 @@ export async function buildLivingRoom(env, renderer) {
   rb(.26, .54, 1.0, .1, fabM, -1.72, .48, 3.35);                       // arm
   [[-1.3, rustM, .1], [-.75, beigeM, -.15], [.6, beigeM, .2], [1.15, rustM, -.1], [1.6, beigeM, .1]].forEach(([x, m, a]) => { const c = rb(.46, .44, .14, .07, m, x, .78, 3.45, a); c.rotation.x = -.25; });
   const throwM = std({ map: rust, roughness: 1, bumpMap: rust, bumpScale: 1, side: THREE.DoubleSide });
-  { const g = new THREE.PlaneGeometry(1.1, 1.5, 20, 20), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.sin(y * 7 + x * 3) * .025 + (x > .35 ? -(x - .35) * .9 : 0)); } g.computeVertexNormals();
-    const t = add(new THREE.Mesh(g, throwM)); t.rotation.set(-Math.PI / 2, 0, .4); t.position.set(1.9, .59, 2.5); }
+  { // profile (z, y) along the seat, round the front edge, down the front; x across the chaise
+    const prof = [], add2 = (z, y) => prof.push([z, y]);
+    for (let i = 0; i <= 10; i++) add2(2.75 - i * .08, .6);
+    for (let i = 1; i <= 6; i++) { const a = i / 6 * Math.PI / 2; add2(1.95 - Math.sin(a) * .09, .51 + Math.cos(a) * .09); }
+    for (let i = 1; i <= 8; i++) add2(1.855, .51 - i * .05);
+    const NX = 18, pos = [], uv = [], idx = [], fold = makeNoise(31);
+    prof.forEach(([z, y], j) => {
+      for (let i = 0; i <= NX; i++) {
+        const u = i / NX, x = 1.5 + u * .85, out = .012 + .018 * Math.max(0, fold(u * 4, j * .35)) + .01 * Math.sin(u * 19 + j * .3) ** 2;
+        // push outward from the cushion surface only, so it never sinks into it
+        const onTop = j <= 10, onFront = j > 16;
+        pos.push(x, y + (onTop ? out : 0), z - (onFront ? out : 0) - (!onTop && !onFront ? out * .7 : 0)); uv.push(u, j / (prof.length - 1));
+      }
+    });
+    for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    add(new THREE.Mesh(g, throwM));
+  }
   void sofa;
   // round coffee table with a vase of branches, books and a bowl
   add(new THREE.Mesh(new THREE.CylinderGeometry(.62, .6, .07, 64), walM)).position.set(.1, .335, 1.95);
@@ -160,7 +177,7 @@ export async function buildLivingRoom(env, renderer) {
   add(new THREE.Mesh(new THREE.BoxGeometry(OW, 2.7 - OY1, FD), stone)).position.set(FX, OY1 + (2.7 - OY1) / 2, Z0 + FD / 2);
   add(new THREE.Mesh(new THREE.BoxGeometry(OW, OY0, FD), stone)).position.set(FX, OY0 / 2, Z0 + FD / 2);
   const soot = std({ color: 0x0d0a08, roughness: 1, side: THREE.BackSide });
-  add(new THREE.Mesh(new THREE.BoxGeometry(OW, OY1 - OY0, FD - .02), soot), false).position.set(FX, (OY0 + OY1) / 2, Z0 + FD / 2 - .01);
+  add(new THREE.Mesh(new THREE.BoxGeometry(OW - .012, OY1 - OY0 - .012, FD + .02), soot), false).position.set(FX, (OY0 + OY1) / 2, Z0 + FD / 2 - .02);
   add(new THREE.Mesh(new THREE.BoxGeometry(2.4, .1, .42), stone)).position.set(FX, .05, Z0 + FD + .2);
   const fire = flames(env); fire.position.set(FX, OY0, Z0 + .28); interior.add(fire);
   const fireLight = new THREE.PointLight(0xff7a2a, 2.5, 6, 2); fireLight.position.set(2.25, .75, Z0 + .75); interior.add(fireLight);
@@ -198,6 +215,14 @@ export async function buildLivingRoom(env, renderer) {
   const dust = particles("dust", dustList, { sunDir: atm.sunDir, time: env.time, px: env.px }, { additive: true, color: [1, .82, .55], alpha: .9, scatter: 1 });
   interior.add(dust);
 
+  const flare = sunFlare(atm.sunDir, (P, L) => {
+    if (L.z <= 0) return 0; const t = (Z1 - P.z) / L.z, x = P.x + L.x * t, y = P.y + L.y * t;
+    if (x < WX0 || x > WX1 || y < .05 || y > WY) return 0;
+    for (let i = 0; i <= 4; i++) if (Math.abs(x - (WX0 + (WX1 - WX0) * i / 4)) < .05) return .35;
+    return 1;
+  }, { size: 1.1 });
+  interior.add(flare.object);
+
   // ---------- light from the windows onto the room
   const cardLights = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 4.5, 2); scene.add(l); return l; });
 
@@ -211,8 +236,9 @@ export async function buildLivingRoom(env, renderer) {
   return {
     scene, interior, sun, cardLights,
     setReal(on) { interior.visible = !on; hemi.visible = sun.visible = !on; },
-    update(t) {
-      fireLight.intensity = 2.2 + .6 * fn(t * 3.1, 0) + .3 * fn(t * 9.7, 5);
+    update(t, cam) {
+      if (cam) flare.update(cam);
+      fireLight.intensity = 2.2 + .22 * fn(t * 1.1, 0) + .08 * fn(t * 2.3, 5);
     },
   };
 }

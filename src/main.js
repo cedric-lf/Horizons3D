@@ -54,11 +54,12 @@ async function init() {
   progress(.25); await tick();
   for (let i = 0; i < DESTINATIONS.length; i++) {
     const d = DESTINATIONS[i];
+    const wenv = { ...env, time: { value: 10 } };
     const w = d.scene === "dolomites"
-      ? await buildDolomites(d, env, renderer, (k) => progress(.25 + k * .6))
+      ? await buildDolomites(d, wenv, renderer, (k) => progress(.25 + k * .6))
       : await buildPhotoWorld(d);
     progress(d.scene ? .85 : Math.min(.97, .85 + i * .04)); await tick();
-    const c = buildCard(i, d, w, ROOM); room.scene.add(c.g); cards.push(c);
+    const c = buildCard(i, d, w, ROOM); c.time = wenv.time; room.scene.add(c.g); cards.push(c);
   }
   progress(1);
   ACTIVITIES.forEach(([k, l]) => {
@@ -152,6 +153,7 @@ dScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateria
   vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }",
   fragmentShader: "uniform sampler2D tex; varying vec2 v; void main(){ vec2 c = v * 2. - 1.; float r = dot(c, c); vec2 u = c * (1. + .22 * r + .24 * r * r) * .5 + .5; gl_FragColor = (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0., 0., 0., 1.) : texture2D(tex, u);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" })));
 async function setVR(on) {
+  renderer.setPixelRatio(pixelRatio = maxPR);
   if (on && !sensors.on) { await sensors.enable(); $("#gyro").classList.toggle("on", sensors.on); }
   VR.on = on; document.body.classList.toggle("vr", on); $("#vrbtn").classList.toggle("on", on);
   try { if (on) await document.documentElement.requestFullscreen(); } catch (e) { /* not available on iPhone */ }
@@ -163,9 +165,9 @@ $("#vrbtn").onclick = () => setVR(!VR.on); $("#vrx").onclick = () => setVR(false
 // ---------------------------------------------------------------- rendering
 const inside = () => act >= 0 && p >= .58;
 function placeWorldCam(c, vc) {
-  const on = c.i === act, k = on ? lerp(.3, 1, smooth((p - .55) / .45)) : .3;
+  const on = c.i === act, k = on ? lerp(.06, 1, smooth((p - .55) / .45)) : .06;
   V.copy(vc.position).sub(c.E).applyAxisAngle(Y, c.a + c.exit).multiplyScalar(k);
-  if (!(on && p > .58)) V.clampLength(0, .8);
+  if (!(on && p > .58)) V.clampLength(0, .15);
   if (on) { const e = smooth((p - .6) / .4), W = cy + c.a + c.exit, R = .2; V.x -= Math.sin(W) * R * e; V.z += R * (1 - Math.cos(W)) * e; }   // neck pivot
   c.cam.position.set(0, EYE, 0).add(V);
   // seen from the room, a window frames a wider, slightly raised view of its landscape; it becomes a true view as you step in
@@ -219,6 +221,7 @@ function hud() {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; env.time.value = t;
+  if (act >= 0 && cards[act].time) cards[act].time.value += dt;          // the landscape you are entering comes alive
   if (dir) { p += dir * dt / 1.9; if (p >= 1) { p = 1; dir = 0; } if (p <= 0) { p = 0; dir = 0; act = -1; } }
 
   // cards float on an arc in front of you
@@ -287,7 +290,7 @@ function frame(now) {
         });
       }
     } else W.exitParts.forEach((e) => (e.m.material.opacity = 0));
-    if (c.visible) { placeWorldCam(c, cam); W.update(t, c.cam); }
+    if (c.visible) { placeWorldCam(c, cam); W.update(c.time ? c.time.value : t, c.cam); }
   });
 
   // the windows light up the room around them
@@ -296,7 +299,7 @@ function frame(now) {
     c.g.updateMatrixWorld(); c.g.localToWorld(l.position.set(0, C.y, .25));
     l.color.setRGB(c.col.x, c.col.y, c.col.z); l.intensity = act < 0 || i === act ? 1.2 + 2.2 * c.lift : 0;
   });
-  room.update(t);
+  room.update(t, cam);
   adaptResolution(dt);
 
   // sound follows your gaze
@@ -308,7 +311,7 @@ function frame(now) {
 // keep the frame rate smooth: render fewer pixels when the device struggles, more when it has room
 let ftAvg = 1 / 60, ftT = 0;
 function adaptResolution(dt) {
-  if (location.hash.includes("capture")) return;
+  if (location.hash.includes("capture") || VR.on) return;     // the headset view is always rendered sharp
   ftAvg += (dt - ftAvg) * .05; ftT += dt;
   if (ftT < 1.5) return;
   if (ftAvg > 1 / 40 && pixelRatio > .9) { pixelRatio = Math.max(.9, pixelRatio - .15); renderer.setPixelRatio(pixelRatio); ftT = 0; }

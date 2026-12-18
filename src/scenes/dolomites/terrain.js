@@ -29,7 +29,7 @@ export function buildMasks() {
       const tw = .5 + .25 * sm(0, 30, r) + nw + n4, rw = 1.3 + nw * 1.5 + n4;
       mt = 1 - sm(tw * .55, tw, dT[k]); mr = 1 - sm(rw * .8, rw, dR[k]);
     }
-    if (r < 80) { const e = lakeE(x, z); if (e < 1.6) { mw = 1 - sm(1.05, 1.45, e); mb = 1 - sm(.95, 1.12, e); } }
+    if (r < 125) { const e = lakeE(x, z); if (e < 1.6) { mw = 1 - sm(1.05, 1.45, e); mb = 1 - sm(.95, 1.12, e); } }
     trail[k] = mt; road[k] = mr; wet[k] = mw;
     data[k * 4] = mt * 255; data[k * 4 + 1] = mr * 255; data[k * 4 + 2] = mw * 255; data[k * 4 + 3] = mb * 255;
   }

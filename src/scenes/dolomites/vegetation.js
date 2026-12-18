@@ -74,7 +74,7 @@ export function forests(env, vis, masks) {
   const tryPlace = (x, z, list, hmin, hmax, prob = 1) => {
     const r = Math.hypot(x, z);
     if (r < 60 && (masks.trail(x, z) > .05 || masks.road(x, z) > .05)) return;
-    if (r < 90 && lakeE(x, z) < 1.35) return;
+    if (r < 130 && lakeE(x, z) < 1.35) return;
     const h = H(x, z, false), s = slopeAt(x, z, Math.max(1, r * .01));
     const d = forestDensity(x, z, h, s);
     if (R() > d * d * prob) return;
