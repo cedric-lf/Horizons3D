@@ -51,7 +51,7 @@ export function sunShade(H, sun, N = 96, half = 4800) {
 export function groundMaterial(vis, { key, albedo, uniforms = {}, pars = "", light = "" }) {
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
     key, vis, uniforms: { tDet: { value: groundDetail() }, tMac: { value: macroNoise() }, ...uniforms },
-    fragmentPars: `uniform sampler2D tDet, tMac; float gRough = 1., gHgt = 0., gBump = 0., gBoost = 0.; ${pars}`,
+    fragmentPars: `uniform sampler2D tDet, tMac; float gRough = 1., gHgt = 0., gBump = 0., gBoost = 0.; vec3 gNrm = vec3(0.); ${pars}`,
     albedo: `vec3 P = vW, N = normalize(vWN); float dist = length(P - cameraPosition), slope = 1. - N.y;\n${albedo}`,
     rough: "roughnessFactor = gRough;",
     light: "reflectedLight.directDiffuse *= 1. + gBoost;" + light,
@@ -59,7 +59,8 @@ export function groundMaterial(vis, { key, albedo, uniforms = {}, pars = "", lig
       { vec3 pos = -vViewPosition, dpx = dFdx(pos), dpy = dFdy(pos);
         float hx = dFdx(gHgt), hy = dFdy(gHgt);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float dt = dot(dpx, r1);
-        normal = normalize(abs(dt) * normal - gBump * sign(dt) * (hx * r1 + hy * r2)); }`,
+        normal = normalize(abs(dt) * normal - gBump * sign(dt) * (hx * r1 + hy * r2));
+        normal = normalize(normal + mat3(viewMatrix) * gNrm); }`,
   });
 }
 

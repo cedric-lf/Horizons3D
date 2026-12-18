@@ -7,6 +7,11 @@ import { sunFlare } from "../effects/flare.js";
 import { canvas, dataTex, macroNoise, groundDetail, woodPlanks } from "../core/textures.js";
 import { makeNoise, fbm, ridged } from "../core/noise.js";
 import { patch } from "../core/patch.js";
+import { textureSet, repeatSet, model, hdr, loadAll } from "../core/assets.js";
+
+// photographic materials and models, when they are available (see assets/arashiyama/README.md)
+let A = {};
+const std = (set, rep, o = {}) => new THREE.MeshStandardMaterial({ ...(rep ? repeatSet(set, ...rep) : set), roughness: 1, ...o });
 import { polar, sm, polarGeometry, sunShade, groundMaterial, soaringBirds, rng, TAU } from "./common.js";
 
 // Arashiyama in autumn, at the bottom of a valley of misty wooded mountains: a stone-paved terrace under red maples,
@@ -208,9 +213,9 @@ function irimoya(w, d, h, over) {
 
 function ryokan(vis, R) {
   const g = new THREE.Group();
-  const tile = patch(new THREE.MeshStandardMaterial({ map: tileTex(), roughness: .5, metalness: .15, side: THREE.DoubleSide }), { key: "tiles", vis });
-  const wood = patch(new THREE.MeshStandardMaterial({ map: woodPlanks({ base: [92, 62, 40], planks: 8, seed: 12 }), roughness: .8, side: THREE.DoubleSide }), { key: "rwood", vis });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a2617, roughness: .8 });
+  const tile = patch(A.roof ? std(A.roof, [3, 3], { side: THREE.DoubleSide, color: 0x9aa0a8 }) : new THREE.MeshStandardMaterial({ map: tileTex(), roughness: .5, metalness: .15, side: THREE.DoubleSide }), { key: "tiles", vis });
+  const wood = patch(A.woodDark ? std(A.woodDark, [3, 1], { side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: woodPlanks({ base: [92, 62, 40], planks: 8, seed: 12 }), roughness: .8, side: THREE.DoubleSide }), { key: "rwood", vis });
+  const dark = A.woodDark ? std(A.woodDark, [1, 2], { color: 0x8a7a70 }) : new THREE.MeshStandardMaterial({ color: 0x3a2617, roughness: .8 });
   const lat = lowerTex(); lat.repeat.set(3, 1);
   const lower = new THREE.MeshStandardMaterial({ map: lat, roughness: .85, emissive: 0xffa050, emissiveMap: lat, emissiveIntensity: .55 });
   const up = upperTex(); up.repeat.set(2, 1);
@@ -242,7 +247,7 @@ function ryokan(vis, R) {
 }
 
 function pagoda() {
-  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: 0x5a2f1e, roughness: .8 }), white = new THREE.MeshStandardMaterial({ color: 0xd9d0c0, roughness: .9 }), roofM = new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: .6 });
+  const g = new THREE.Group(), body = A.woodDark ? std(A.woodDark, [2, 1], { color: 0xc08070 }) : new THREE.MeshStandardMaterial({ color: 0x5a2f1e, roughness: .8 }), white = new THREE.MeshStandardMaterial({ color: 0xd9d0c0, roughness: .9 }), roofM = A.roof ? std(A.roof, [4, 2]) : new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: .6 });
   let y = 0;
   const base = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 9), white); base.position.y = .6; g.add(base); y = 1.2;
   for (let k = 0; k < 5; k++) {
@@ -259,7 +264,7 @@ function pagoda() {
 }
 
 function bridge(vis) {
-  const g = new THREE.Group(), wood = patch(new THREE.MeshStandardMaterial({ map: woodPlanks({ base: [96, 70, 50], planks: 12, seed: 31 }), roughness: .85 }), { key: "bwood", vis });
+  const g = new THREE.Group(), wood = patch(A.woodWarm ? std(A.woodWarm, [1, 1], { color: 0xa08878 }) : new THREE.MeshStandardMaterial({ map: woodPlanks({ base: [96, 70, 50], planks: 12, seed: 31 }), roughness: .85 }), { key: "bwood", vis });
   const L = 30, Wd = 2.6, rise = 1.6, N = 24, curve = (t) => rise * Math.sin(Math.PI * t);
   const dummy = new THREE.Object3D(), planks = new THREE.InstancedMesh(new THREE.BoxGeometry(L / N + .02, .12, Wd), wood, N), posts = [];
   for (let i = 0; i < N; i++) {
@@ -290,7 +295,14 @@ function fences(pathPts, sides, vis, R) {
   const rm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.04, .04, 1, 5).rotateZ(Math.PI / 2), wood, rails.length * 2);
   rails.forEach(([x, y, z, x2, y2, z2], i) => { for (let k = 0; k < 2; k++) { const len = Math.hypot(x2 - x, z2 - z); dummy.position.set((x + x2) / 2, (y + y2) / 2 + .45 + k * .45, (z + z2) / 2); dummy.rotation.set(0, -Math.atan2(z2 - z, x2 - x), 0); dummy.scale.set(len, 1, 1); dummy.updateMatrix(); rm.setMatrixAt(i * 2 + k, dummy.matrix); } });
   pm.castShadow = rm.castShadow = true; void mats; void R;
-  const g = new THREE.Group(); g.add(pm, rm); return g;
+  const g = new THREE.Group(); g.add(pm, rm);
+  if (A.bamboo) {   // a woven bamboo screen between the posts, as along the Sagano path
+    const bm = patch(std(A.bamboo, null, { side: THREE.DoubleSide }), { key: "bamboofence", vis });
+    const panel = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), bm, rails.length);
+    rails.forEach(([x, y, z, x2, y2, z2], i) => { const len = Math.hypot(x2 - x, z2 - z); dummy.position.set((x + x2) / 2, (y + y2) / 2 + .55, (z + z2) / 2); dummy.rotation.set(0, -Math.atan2(z2 - z, x2 - x), 0); dummy.scale.set(len, 1.05, 1); dummy.updateMatrix(); panel.setMatrixAt(i, dummy.matrix); });
+    panel.castShadow = panel.receiveShadow = true; g.add(panel);
+  }
+  return g;
 }
 
 export async function buildArashiyama(dest, env, renderer, progress = () => {}) {
@@ -298,7 +310,17 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   const atm = createAtmosphere({ ...ATMOSPHERE, time: env.time });
   scene.add(atm.sky, atm.glare);
   scene.fog = new THREE.FogExp2(0xffffff, 1e-4);
-  scene.environment = envFromSky(renderer, ATMOSPHERE); scene.environmentIntensity = .75;
+  const base = new URL("../../assets/arashiyama", import.meta.url).href;
+  A = await loadAll({
+    ground: textureSet(`${base}/textures/ground`), flag: textureSet(`${base}/textures/flagstone`), cobble: textureSet(`${base}/textures/cobble`),
+    roof: textureSet(`${base}/textures/roof`), woodDark: textureSet(`${base}/textures/wood_dark`), woodWarm: textureSet(`${base}/textures/wood_warm`),
+    bark: textureSet(`${base}/textures/bark`), bamboo: textureSet(`${base}/textures/bamboo_fence`), stone: textureSet(`${base}/textures/stone_wall`),
+    rocks1: model(`${base}/models/rock_moss_set_01.glb`), rocks2: model(`${base}/models/rock_moss_set_02.glb`), fern: model(`${base}/models/fern_02.glb`),
+    sky: hdr(`${base}/sky/misty_morning.hdr`),
+  });
+  progress(.08);
+  if (A.sky) { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(A.sky).texture; pm.dispose(); A.sky.dispose(); scene.environmentIntensity = .6; }
+  else { scene.environment = envFromSky(renderer, ATMOSPHERE); scene.environmentIntensity = .75; }
   const sun = new THREE.DirectionalLight(new THREE.Color(...ATMOSPHERE.sunColor), 2.6);
   sun.position.copy(atm.sunDir).multiplyScalar(200); sun.castShadow = true;
   const sc = sun.shadow.camera; sc.left = sc.bottom = -45; sc.right = sc.top = 45; sc.near = 50; sc.far = 500;
@@ -314,12 +336,14 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
     pd[o] = Math.max(1 - sm(1.1, 1.5 + .2 * n2(x / 2, z / 2), d), 1 - sm(8.5, 11 + 1.5 * n2(x / 5, z / 5), r)) * 255;   // pavement
     pd[o + 1] = (1 - sm(1.05, 1.35, e)) * 255;
     const dr = segDist(x, z, RIVER), w = riverW(x, z); pd[o + 2] = (1 - sm(w * .5, w * .8, dr)) * 255;                  // river banks: pebbles
-    pd[o + 3] = 255;
+    pd[o + 3] = (1 - sm(1.1, 1.5 + .2 * n2(x / 2, z / 2), segDist(x, z, PATH.slice(3)))) * sm(8, 11, r) * 255;   // the path alone (cobbles)
   }
   const pathTex = dataTex(pd, PN, PN, { repeat: false });
   const vis = sunShade(H, SUN, 96, 4800);
   const ground = groundMaterial(vis, {
-    key: "arashi3", uniforms: { tPath: { value: pathTex }, uPB: { value: new THREE.Vector3(-PH, -PH, PH * 2) }, tLeaf: { value: fallenLeaves() } }, pars: "uniform sampler2D tPath, tLeaf; uniform vec3 uPB;",
+    key: A.ground ? "arashi4" : "arashi3", uniforms: { tPath: { value: pathTex }, uPB: { value: new THREE.Vector3(-PH, -PH, PH * 2) }, tLeaf: { value: fallenLeaves() },
+      ...(A.ground && A.flag && A.cobble ? { tGc: { value: A.ground.map }, tGn: { value: A.ground.normalMap }, tGr: { value: A.ground.roughnessMap }, tFc: { value: A.flag.map }, tFn: { value: A.flag.normalMap }, tFr: { value: A.flag.roughnessMap }, tCc: { value: A.cobble.map }, tCn: { value: A.cobble.normalMap }, tCr: { value: A.cobble.roughnessMap } } : {}) },
+    pars: "uniform sampler2D tPath, tLeaf; uniform vec3 uPB;" + (A.ground ? "uniform sampler2D tGc, tGn, tGr, tFc, tFn, tFr, tCc, tCn, tCr;" : ""),
     albedo: /* glsl */`
       vec4 mac = texture2D(tMac, P.xz / 300.), mac2 = texture2D(tMac, P.xz / 17.), mac3 = texture2D(tMac, P.xz / 3.), det = texture2D(tDet, P.xz / 1.1);
       vec2 pu = (P.xz - uPB.xy) / uPB.z; vec4 pm = (pu.x > 0. && pu.x < 1. && pu.y > 0. && pu.y < 1.) ? texture2D(tPath, pu) : vec4(0.);
@@ -353,7 +377,25 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
       diffuseColor.rgb = col;
       gHgt = mix(det.r, fl.g * 1.5, pm.r) * (1. - far) + leaves * .4 + crown * far * 4.;
       gBump = mix(.015 * (1. - smoothstep(8., 40., dist)), 1.2, far * (1. - smoothstep(400., 1500., dist)));
-      gRough = mix(.95, .55, pm.r);`,
+      gRough = mix(.95, .55, pm.r);` + (A.ground && A.flag && A.cobble ? /* glsl */`
+      { // photographed forest floor, irregular flagstones on the terrace, mossy cobbles on the path
+        vec2 g1 = P.xz / 1.3, g2 = mat2(.8, -.6, .6, .8) * P.xz / 1.9 + .37;
+        float gm = smoothstep(.35, .65, mac2.g);
+        vec3 gC = mix(texture2D(tGc, g1).rgb, texture2D(tGc, g2).rgb, gm);
+        vec3 gN = mix(texture2D(tGn, g1).rgb, texture2D(tGn, g2).rgb, gm) * 2. - 1.;
+        float gR = mix(texture2D(tGr, g1).r, texture2D(tGr, g2).r, gm);
+        vec2 f1 = P.xz / 2.6; vec3 fC = texture2D(tFc, f1).rgb, fN = texture2D(tFn, f1).rgb * 2. - 1.; float fR = texture2D(tFr, f1).r;
+        vec2 c1 = P.xz / 1.6; vec3 cC = texture2D(tCc, c1).rgb, cN = texture2D(tCn, c1).rgb * 2. - 1.; float cR = texture2D(tCr, c1).r;
+        float onPath = pm.a, onFlag = clamp(pm.r - pm.a, 0., 1.);
+        vec3 base = mix(moss, gC, smoothstep(.5, .8, mac2.b * .7 + mac.g * .5) * .75);           // moss in the open, leaf litter under the trees
+        vec3 c = mix(base, fC * (.85 + .25 * mac3.a), onFlag); c = mix(c, cC, onPath);
+        c = mix(c, leafC, leaves * .5 * (1. - pm.b * .7));
+        c = mix(c, pebbles, pm.b); c = mix(c, vec3(.25, .24, .22), pm.g);
+        diffuseColor.rgb = mix(c, hills, far);
+        vec3 tn = mix(mix(gN, fN, onFlag), cN, onPath);
+        gNrm = vec3(tn.x, 0., -tn.y) * (1. - far) * .9; gBump = far * gBump;
+        gRough = mix(mix(mix(gR, fR, onFlag), cR, onPath), .95, far);
+      }` : ""),
   });
   const dens = (th) => 1 + 1.6 * Math.exp(-(((th + 60) / 60) ** 2));
   const full = new THREE.Mesh(polarGeometry(H, { nA: env.mobile ? 480 : 600, dens }), ground);
@@ -399,7 +441,8 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
     vertex: "transformed.x += sin(uTime * 1.3 + position.z * .8) * .04 * smoothstep(1.5, 5., position.y); transformed.z += sin(uTime * 1.1 + position.x * .7) * .03 * smoothstep(1.5, 5., position.y);",
     light: "{ vec3 Vd = normalize(vW - cameraPosition); float bl = pow(max(dot(Vd, normalize(vec3(.88, .37, .35))), 0.), 4.); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .7, .4) * bl * 1.6; }",
   });
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3a2d24, roughness: .9 });
+  const barkMat = A.bark ? std(A.bark, [4, 1], { color: 0xb8a898 }) : new THREE.MeshStandardMaterial({ color: 0x3a2d24, roughness: .9 });
+  if (A.bark) for (const k of ["map", "normalMap", "roughnessMap"]) { barkMat[k].rotation = Math.PI / 2; }
   const maples = [[-112, 10, 1.25], [-178, 9, 1.1], [-62, 21, 1.25], [-30, 31, 1.1], [32, 19, 1.3], [50, 26, 1.2], [64, 15, 1.05], [5, 34, 1.15], [-88, 15, .9]];
   maples.forEach(([th, r, s]) => { const [x, z] = polar(th, r), t = maple(R, leafMat, barkMat, s); t.position.set(x, H(x, z) - .05, z); t.rotation.y = R() * TAU; scene.add(t); });
   const atlas = forestAtlas();
@@ -434,8 +477,8 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
     albedo: "vec4 t = texture2D(tDet, vW.xz * 1.6 + vW.y); diffuseColor.rgb *= .45 + .9 * t.r * (.6 + .5 * t.a);",
     bump: "{ vec4 t = texture2D(tDet, vW.xz * 1.6 + vW.y); normal = normalize(normal + vec3(t.r - .5, t.g - .5, 0.) * .8); }" });
   const bushes = [];
-  for (let i = 0; i < 600 && bushes.length < 46; i++) { const a = R() * 360, r = 7 + R() * 22, [x, z] = polar(a, r); if (segDist(x, z, PATH) < 2.4 || poolE(x, z) < 1.4 || segDist(x, z, RIVER) < riverW(x, z) * .65 || Math.hypot(x - RYOKAN[0], z - RYOKAN[1]) < 10) continue; bushes.push([x, H(x, z), z, .5 + R() * .7]); }
-  const bush = new THREE.InstancedMesh(bushG, bushM, bushes.length);
+  for (let i = 0; i < 600 && bushes.length < (A.fern ? 0 : 22); i++) { const a = R() * 360, r = 7 + R() * 22, [x, z] = polar(a, r); if (segDist(x, z, PATH) < 2.4 || poolE(x, z) < 1.4 || segDist(x, z, RIVER) < riverW(x, z) * .65 || Math.hypot(x - RYOKAN[0], z - RYOKAN[1]) < 10) continue; bushes.push([x, H(x, z), z, .5 + R() * .7]); }
+  const bush = new THREE.InstancedMesh(bushG, bushM, Math.max(1, bushes.length)); bush.count = bushes.length;
   const bushPal = [[.06, .12, .04], [.05, .1, .035], [.08, .14, .045], [.38, .08, .04], [.07, .13, .04]];
   bushes.forEach(([x, y, z, s], i) => { dummy.position.set(x, y + s * .15, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.set(s * (1.2 + R() * .5), s, s * (1.2 + R() * .5)); dummy.updateMatrix(); bush.setMatrixAt(i, dummy.matrix); bush.setColorAt(i, col.setRGB(...bushPal[(R() * bushPal.length) | 0])); });
   bush.castShadow = bush.receiveShadow = true; bush.computeBoundingSphere(); scene.add(bush);
@@ -476,10 +519,36 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   const rockList = [];
   for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; rockList.push([px + Math.cos(a) * POOL.a * 1.15, pz + Math.sin(a) * POOL.b * 1.15, .35 + R() * .4]); }
   [[28, 7.5, 1.4], [36, 9.5, .9], [8, 8.5, .8], [-40, 9.5, .7], [-70, 16, 1.1], [-95, 19, 1.3], [-55, 30, 1.2], [-75, 33, 1.5]].forEach(([th, r, s]) => { const [x, z] = polar(th, r); rockList.push([x, z, s]); });
-  const rocks = new THREE.InstancedMesh(rockG, rockM, rockList.length);
-  rockList.forEach(([x, z, s], i) => { dummy.position.set(x, H(x, z) + s * .1, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.set(s * 1.3, s, s); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); });
-  rocks.castShadow = rocks.receiveShadow = true; rocks.computeBoundingSphere(); scene.add(rocks);
-  const stoneM = patch(new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: .95 }), { key: "lstone", vis });
+  [[-60, 26, .8], [-75, 29, 1], [-92, 31, .7], [-112, 33, 1.1], [-48, 40, .9], [-58, 66, 1.3], [-70, 49, .8], [-130, 34, .9]].forEach(([th, r, s2]) => { const [x, z] = polar(th, r); rockList.push([x, z, s2]); });
+  const scanned = [];
+  for (const k of ["rocks1", "rocks2"]) if (A[k]) { A[k].updateMatrixWorld(true); A[k].traverse((o) => { if (o.isMesh) { o.geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, sz = new THREE.Vector3(); b.getSize(sz); scanned.push({ geo: o.geometry, mat: o.material, k: 1 / Math.max(sz.x, sz.z), lift: -b.min.y / Math.max(sz.x, sz.z) }); } }); }
+  if (scanned.length) {
+    const groups = scanned.map(() => []);
+    rockList.forEach((r, i) => groups[i % scanned.length].push(r));
+    scanned.forEach((m, j) => {
+      if (!groups[j].length) return;
+      const inst = new THREE.InstancedMesh(m.geo, m.mat, groups[j].length);
+      groups[j].forEach(([x, z, s2], i) => { const sc = s2 * 2 * m.k; dummy.position.set(x, H(x, z) - s2 * .25, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.setScalar(sc); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
+      inst.castShadow = inst.receiveShadow = true; inst.computeBoundingSphere(); scene.add(inst);
+    });
+  } else {
+    const rocks = new THREE.InstancedMesh(rockG, rockM, rockList.length);
+    rockList.forEach(([x, z, s2], i) => { dummy.position.set(x, H(x, z) + s2 * .1, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.set(s2 * 1.3, s2, s2); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); });
+    rocks.castShadow = rocks.receiveShadow = true; rocks.computeBoundingSphere(); scene.add(rocks);
+  }
+  // ferns in the shade of the garden
+  if (A.fern) {
+    const ferns = []; A.fern.updateMatrixWorld(true); A.fern.traverse((o) => { if (o.isMesh) { o.geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); o.geometry.translate(0, 0, 0); o.geometry.computeBoundingBox(); const sz = new THREE.Vector3(); o.geometry.boundingBox.getSize(sz); o.material.side = THREE.DoubleSide; ferns.push({ geo: o.geometry, mat: o.material, k: 1 / Math.max(sz.x, sz.y, sz.z) }); } });
+    const spots = [];
+    for (let i = 0; i < 2000 && spots.length < 90 * env.quality; i++) { const a = R() * 360, r = 6 + R() * 22, [x, z] = polar(a, r); if (segDist(x, z, PATH) < 2 || poolE(x, z) < 1.25 || Math.hypot(x, z) < 9.5 || segDist(x, z, RIVER) < riverW(x, z) * .6 || Math.hypot(x - RYOKAN[0], z - RYOKAN[1]) < 10) continue; spots.push([x, z]); }
+    ferns.forEach((f, j) => {
+      const mine = spots.filter((_, i) => i % ferns.length === j); if (!mine.length) return;
+      const inst = new THREE.InstancedMesh(f.geo, f.mat, mine.length);
+      mine.forEach(([x, z], i) => { dummy.position.set(x, H(x, z) - .03, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.setScalar(f.k * (1.1 + R() * .7)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
+      inst.castShadow = true; inst.receiveShadow = true; inst.computeBoundingSphere(); scene.add(inst);
+    });
+  }
+  const stoneM = patch(A.stone ? std(A.stone, [.6, .6]) : new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: .95 }), { key: "lstone", vis });
   const glowM = new THREE.MeshStandardMaterial({ color: 0x241406, emissive: 0xffa040, emissiveIntensity: 1.6 });
   [[-6, 9], [30, 13.5], [98, 5.5], [-75, 9]].forEach(([th, r]) => { const [x, z] = polar(th, r), l = lantern(stoneM, glowM); l.position.set(x, H(x, z) - .05, z); scene.add(l); });
   progress(.88); await tick();
