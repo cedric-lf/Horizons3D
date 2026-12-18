@@ -13,8 +13,10 @@ import { AU, audioInit, sfx, setLevels, toggleSound } from "./audio/sound.js";
 const mobile = matchMedia("(pointer: coarse)").matches;
 const quality = mobile ? .75 : 1;
 const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: location.hash.includes("capture") });
-const maxPR = Math.min(devicePixelRatio, 2);
-let pixelRatio = mobile ? Math.min(maxPR, 1.5) : maxPR;
+const maxPR = Math.min(devicePixelRatio, 2);            // everyday view
+const vrPR = Math.min(devicePixelRatio, 3);             // headset view: each eye gets half the screen, so render it at full density
+const minPR = Math.min(maxPR, 1.4);                     // never drop below this: text must stay sharp
+let pixelRatio = maxPR;
 renderer.setPixelRatio(pixelRatio);
 renderer.setClearColor(0x14110e, 1);
 renderer.autoClear = false;
@@ -148,12 +150,13 @@ function fitVideo(aspect) {
   if (vw / vh > aspect) rx = vh * aspect / vw; else ry = vw / (vh * aspect);
   AR.tex.repeat.set(rx, ry); AR.tex.offset.set((1 - rx) / 2, (1 - ry) / 2);
 }
-const rtE = new THREE.WebGLRenderTarget(2, 2, { stencilBuffer: true, depthBuffer: true, type: THREE.HalfFloatType }), dScene = new THREE.Scene(), dCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eyeCam = new THREE.PerspectiveCamera(90, 1, .05, 3000);
+const rtE = new THREE.WebGLRenderTarget(2, 2, { stencilBuffer: true, depthBuffer: true, type: THREE.HalfFloatType, samples: 4 }), dScene = new THREE.Scene(), dCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), eyeCam = new THREE.PerspectiveCamera(90, 1, .05, 20000);
+eyeCam.layers.enable(1);   // sun rays, points of interest and footsteps live on layer 1
 dScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tex: { value: rtE.texture } }, depthTest: false, depthWrite: false,
   vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }",
   fragmentShader: "uniform sampler2D tex; varying vec2 v; void main(){ vec2 c = v * 2. - 1.; float r = dot(c, c); vec2 u = c * (1. + .22 * r + .24 * r * r) * .5 + .5; gl_FragColor = (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0., 0., 0., 1.) : texture2D(tex, u);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" })));
 async function setVR(on) {
-  renderer.setPixelRatio(pixelRatio = maxPR);
+  renderer.setPixelRatio(pixelRatio = on ? vrPR : maxPR);
   if (on && !sensors.on) { await sensors.enable(); $("#gyro").classList.toggle("on", sensors.on); }
   VR.on = on; document.body.classList.toggle("vr", on); $("#vrbtn").classList.toggle("on", on);
   try { if (on) await document.documentElement.requestFullscreen(); } catch (e) { /* not available on iPhone */ }
@@ -165,9 +168,9 @@ $("#vrbtn").onclick = () => setVR(!VR.on); $("#vrx").onclick = () => setVR(false
 // ---------------------------------------------------------------- rendering
 const inside = () => act >= 0 && p >= .58;
 function placeWorldCam(c, vc) {
-  const on = c.i === act, k = on ? lerp(.06, 1, smooth((p - .55) / .45)) : .06;
+  const on = c.i === act, k = on ? lerp(.015, 1, smooth((p - .55) / .45)) : .015;
   V.copy(vc.position).sub(c.E).applyAxisAngle(Y, c.a + c.exit).multiplyScalar(k);
-  if (!(on && p > .58)) V.clampLength(0, .15);
+  if (!(on && p > .58)) V.clampLength(0, .04);
   if (on) { const e = smooth((p - .6) / .4), W = cy + c.a + c.exit, R = .2; V.x -= Math.sin(W) * R * e; V.z += R * (1 - Math.cos(W)) * e; }   // neck pivot
   c.cam.position.set(0, EYE, 0).add(V);
   // seen from the room, a window frames a wider, slightly raised view of its landscape; it becomes a true view as you step in
@@ -314,7 +317,7 @@ function adaptResolution(dt) {
   if (location.hash.includes("capture") || VR.on) return;     // the headset view is always rendered sharp
   ftAvg += (dt - ftAvg) * .05; ftT += dt;
   if (ftT < 1.5) return;
-  if (ftAvg > 1 / 40 && pixelRatio > .9) { pixelRatio = Math.max(.9, pixelRatio - .15); renderer.setPixelRatio(pixelRatio); ftT = 0; }
+  if (ftAvg > 1 / 40 && pixelRatio > minPR) { pixelRatio = Math.max(minPR, pixelRatio - .15); renderer.setPixelRatio(pixelRatio); ftT = 0; }
   else if (ftAvg < 1 / 57 && pixelRatio < maxPR) { pixelRatio = Math.min(maxPR, pixelRatio + .1); renderer.setPixelRatio(pixelRatio); ftT = 0; }
 }
 

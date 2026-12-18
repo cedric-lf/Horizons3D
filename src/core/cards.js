@@ -20,7 +20,7 @@ export function buildCard(i, dest, world, cfg) {
   const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false, depthTest: false, toneMapped: false });
   const frame = new THREE.Mesh(new THREE.ShapeGeometry(fs, 6), fm); frame.position.y = y; frame.renderOrder = 51; g.add(frame);
   const lc = document.createElement("canvas"); lc.width = 600; lc.height = 200;
-  const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 4;
+  const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 8;
   const label = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 3), new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
   label.position.set(0, y - h / 2 - .2, .02); label.renderOrder = 52; g.add(label);
   // footsteps leading to the card (positioned every frame from where you stand)
