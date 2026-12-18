@@ -315,7 +315,7 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
     ground: textureSet(`${base}/textures/ground`), flag: textureSet(`${base}/textures/flagstone`), cobble: textureSet(`${base}/textures/cobble`),
     roof: textureSet(`${base}/textures/roof`), woodDark: textureSet(`${base}/textures/wood_dark`), woodWarm: textureSet(`${base}/textures/wood_warm`),
     bark: textureSet(`${base}/textures/bark`), bamboo: textureSet(`${base}/textures/bamboo_fence`), stone: textureSet(`${base}/textures/stone_wall`),
-    rocks1: model(`${base}/models/rock_moss_set_01.glb`), rocks2: model(`${base}/models/rock_moss_set_02.glb`), fern: model(`${base}/models/fern_02.glb`),
+    rocks1: model(`${base}/models/rock_moss_set_01.glb`), rocks2: model(`${base}/models/rock_moss_set_02.glb`), boulder: model(`${base}/models/boulder_01.glb`), fern: model(`${base}/models/fern_02.glb`),
     sky: hdr(`${base}/sky/misty_morning.hdr`),
   });
   progress(.08);
@@ -522,6 +522,17 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   [[-60, 26, .8], [-75, 29, 1], [-92, 31, .7], [-112, 33, 1.1], [-48, 40, .9], [-58, 66, 1.3], [-70, 49, .8], [-130, 34, .9]].forEach(([th, r, s2]) => { const [x, z] = polar(th, r); rockList.push([x, z, s2]); });
   const scanned = [];
   for (const k of ["rocks1", "rocks2"]) if (A[k]) { A[k].updateMatrixWorld(true); A[k].traverse((o) => { if (o.isMesh) { o.geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, sz = new THREE.Vector3(); b.getSize(sz); scanned.push({ geo: o.geometry, mat: o.material, k: 1 / Math.max(sz.x, sz.z), lift: -b.min.y / Math.max(sz.x, sz.z) }); } }); }
+  // the large boulders are a scanned rock face with lichen; the smaller ones come from the mossy rock sets
+  if (A.boulder) {
+    A.boulder.updateMatrixWorld(true); let bm = null;
+    A.boulder.traverse((o) => { if (o.isMesh && !bm) { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.computeBoundingBox(); const sz = new THREE.Vector3(); g.boundingBox.getSize(sz); g.translate(0, -g.boundingBox.min.y, 0); bm = { geo: g, mat: o.material, k: 1 / Math.max(sz.x, sz.z) }; } });
+    const big = rockList.filter((r) => r[2] >= 1.1); for (const b of big) rockList.splice(rockList.indexOf(b), 1);
+    if (bm && big.length) {
+      const inst = new THREE.InstancedMesh(bm.geo, bm.mat, big.length);
+      big.forEach(([x, z, s2], i) => { dummy.position.set(x, H(x, z) - s2 * .35, z); dummy.rotation.set(0, R() * TAU, 0); dummy.scale.setScalar(s2 * 2.4 * bm.k); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
+      inst.castShadow = inst.receiveShadow = true; inst.computeBoundingSphere(); scene.add(inst);
+    }
+  }
   if (scanned.length) {
     const groups = scanned.map(() => []);
     rockList.forEach((r, i) => groups[i % scanned.length].push(r));

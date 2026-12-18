@@ -14,6 +14,7 @@ All CC0 (Poly Haven, ambientCG), resized for phones: 1K maps (2K colour for the 
 | `textures/bamboo_fence` | ambientCG — Bamboo001C | bamboo screens along the paths |
 | `textures/stone_wall` | Poly Haven — Japanese Stone Wall | stone lanterns |
 | `models/rock_moss_set_01.glb`, `rock_moss_set_02.glb` | Poly Haven — Rock Moss Set 01, 02 | rocks around the onsen and along the river |
+| `models/boulder_01.glb` | Poly Haven — Boulder 01 | the large boulders |
 | `models/fern_02.glb` | Poly Haven — Fern 02 | ferns in the garden |
 | `sky/misty_morning.hdr` | Poly Haven — Kloofendal Misty Morning | ambient light and reflections |
 
