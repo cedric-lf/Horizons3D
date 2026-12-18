@@ -342,8 +342,8 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
   const vis = sunShade(H, SUN, 96, 4800);
   const ground = groundMaterial(vis, {
     key: A.ground ? "arashi4" : "arashi3", uniforms: { tPath: { value: pathTex }, uPB: { value: new THREE.Vector3(-PH, -PH, PH * 2) }, tLeaf: { value: fallenLeaves() },
-      ...(A.ground && A.flag && A.cobble ? { tGc: { value: A.ground.map }, tGn: { value: A.ground.normalMap }, tGr: { value: A.ground.roughnessMap }, tFc: { value: A.flag.map }, tFn: { value: A.flag.normalMap }, tFr: { value: A.flag.roughnessMap }, tCc: { value: A.cobble.map }, tCn: { value: A.cobble.normalMap }, tCr: { value: A.cobble.roughnessMap } } : {}) },
-    pars: "uniform sampler2D tPath, tLeaf; uniform vec3 uPB;" + (A.ground ? "uniform sampler2D tGc, tGn, tGr, tFc, tFn, tFr, tCc, tCn, tCr;" : ""),
+      ...(A.ground && A.flag && A.cobble ? { tGc: { value: A.ground.map }, tGn: { value: A.ground.normalMap }, tFc: { value: A.flag.map }, tFn: { value: A.flag.normalMap }, tCc: { value: A.cobble.map }, tCn: { value: A.cobble.normalMap } } : {}) },
+    pars: "uniform sampler2D tPath, tLeaf; uniform vec3 uPB;" + (A.ground ? "uniform sampler2D tGc, tGn, tFc, tFn, tCc, tCn;" : ""),
     albedo: /* glsl */`
       vec4 mac = texture2D(tMac, P.xz / 300.), mac2 = texture2D(tMac, P.xz / 17.), mac3 = texture2D(tMac, P.xz / 3.), det = texture2D(tDet, P.xz / 1.1);
       vec2 pu = (P.xz - uPB.xy) / uPB.z; vec4 pm = (pu.x > 0. && pu.x < 1. && pu.y > 0. && pu.y < 1.) ? texture2D(tPath, pu) : vec4(0.);
@@ -383,9 +383,8 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
         float gm = smoothstep(.35, .65, mac2.g);
         vec3 gC = mix(texture2D(tGc, g1).rgb, texture2D(tGc, g2).rgb, gm);
         vec3 gN = mix(texture2D(tGn, g1).rgb, texture2D(tGn, g2).rgb, gm) * 2. - 1.;
-        float gR = mix(texture2D(tGr, g1).r, texture2D(tGr, g2).r, gm);
-        vec2 f1 = P.xz / 2.6; vec3 fC = texture2D(tFc, f1).rgb, fN = texture2D(tFn, f1).rgb * 2. - 1.; float fR = texture2D(tFr, f1).r;
-        vec2 c1 = P.xz / 1.6; vec3 cC = texture2D(tCc, c1).rgb, cN = texture2D(tCn, c1).rgb * 2. - 1.; float cR = texture2D(tCr, c1).r;
+        vec2 f1 = P.xz / 2.6; vec3 fC = texture2D(tFc, f1).rgb, fN = texture2D(tFn, f1).rgb * 2. - 1.;
+        vec2 c1 = P.xz / 1.6; vec3 cC = texture2D(tCc, c1).rgb, cN = texture2D(tCn, c1).rgb * 2. - 1.;
         float onPath = pm.a, onFlag = clamp(pm.r - pm.a, 0., 1.);
         vec3 base = mix(moss, gC, smoothstep(.5, .8, mac2.b * .7 + mac.g * .5) * .75);           // moss in the open, leaf litter under the trees
         vec3 c = mix(base, fC * (.85 + .25 * mac3.a), onFlag); c = mix(c, cC, onPath);
@@ -394,7 +393,8 @@ export async function buildArashiyama(dest, env, renderer, progress = () => {}) 
         diffuseColor.rgb = mix(c, hills, far);
         vec3 tn = mix(mix(gN, fN, onFlag), cN, onPath);
         gNrm = vec3(tn.x, 0., -tn.y) * (1. - far) * .9; gBump = far * gBump;
-        gRough = mix(mix(mix(gR, fR, onFlag), cR, onPath), .95, far);
+        // roughness follows the light in the stone: joints and moss are rougher than worn stone tops
+        gRough = mix(mix(.92, .8 - .25 * dot(fC, vec3(.33)), onFlag), .85, onPath); gRough = mix(gRough, .95, far);
       }` : ""),
   });
   const dens = (th) => 1 + 1.6 * Math.exp(-(((th + 60) / 60) ** 2));
